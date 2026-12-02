@@ -21,6 +21,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { isLocalDevelopmentAuthEnabled } from "./local-dev-auth";
 import { authenticateRequest } from "./auth";
 import { authorize } from "./authorization";
 import type { Action, AuthUser, AuthResult, AuthzResult, Resource } from "./types";
@@ -31,9 +32,10 @@ export async function requireAuth(req: NextRequest): Promise<
   | { ok: true; user: AuthUser }
   | { ok: false; response: NextResponse }
 > {
-  // DEV MODE: Bypass auth for localhost (no auth needed for local development)
+  // The fixed local identity is disabled by default and can only be enabled
+  // explicitly in development. It is never honored in production.
   const host = req.headers.get("host") || "";
-  if (host.includes("localhost") || host.includes("127.0.0.1")) {
+  if (isLocalDevelopmentAuthEnabled(host)) {
     const devUser: AuthUser = {
       id: "dev-user-001",
       email: "dev@fairprocess.local",
