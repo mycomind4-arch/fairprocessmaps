@@ -19,6 +19,13 @@ We will acknowledge receipt within 48 hours and provide a timeline for a fix.
 - **Evidence**: Immutable evidence vault with R2 object storage
 - **Secrets**: All secrets managed via Cloudflare environment variables — never hardcoded
 
+## Local development authentication
+
+The fixed local development identity is disabled by default. Developers may opt in by setting
+`FAIRPROCESS_ENABLE_LOCAL_DEV_AUTH=true` in a local development environment. The bypass is
+accepted only when `NODE_ENV=development` and the request Host is an exact loopback host.
+Production always uses normal session authentication, regardless of this variable.
+
 ## Scope
 
 This policy covers the production codebase in `frontend/web/`. The `backend/` directory
