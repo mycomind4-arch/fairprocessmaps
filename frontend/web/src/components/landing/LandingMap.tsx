@@ -6,7 +6,7 @@ import {
   NavigationControl,
   type Map as MaplibreMapType,
   type StyleSpecification,
-} from "maplibre-gl";
+} from "@/lib/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ArrowRight, LocateFixed, MapPin, Search } from "lucide-react";
 import propertyThumb from "@/assets/property-thumb.jpg";

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { requireAuth } from "@/lib/security/middleware";
+import { requireAuth, resolveCaseProjectId } from "@/lib/security/middleware";
 import { authorize } from "@/lib/security/authorization";
 import { buildInvestigationFocus } from "@/lib/graph/builder";
 import type { ApiResponse, InvestigationFocus } from "@/lib/graph/types";
@@ -27,7 +27,14 @@ export async function GET(
     const { env } = getCloudflareContext();
     const db = env.DB;
 
-    const focus = await buildInvestigationFocus(db, id, auth.user.organization_id);
+    const projectId = await resolveCaseProjectId(db, id, auth.user.organization_id);
+    if (!projectId) {
+      return NextResponse.json(
+        { ok: false, data: null, error: { code: "NOT_FOUND", message: "Case not found" } },
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const focus = await buildInvestigationFocus(db, projectId, auth.user.organization_id);
 
     if (!focus) {
       return NextResponse.json(

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Map as MaplibreMap, type Map as MaplibreMapType } from "maplibre-gl";
+import { Map as MaplibreMap, type Map as MaplibreMapType } from "@/lib/maplibre";
 import { Maximize2 } from "lucide-react";
 import RasterMap from "./RasterMap";
 import { supportsWebGL2 } from "@/lib/map-support";

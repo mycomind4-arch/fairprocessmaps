@@ -1,14 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   images: {
     unoptimized: true,
+  },
+  outputFileTracingRoot: __dirname,
+  turbopack: {
+    root: __dirname,
   },
   async rewrites() {
     // Only proxy API calls to a separate backend in local dev.

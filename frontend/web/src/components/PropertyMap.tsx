@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Map as MaplibreMap, NavigationControl, GeolocateControl, ScaleControl, Popup, type Map as MaplibreMapType, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import { Map as MaplibreMap, NavigationControl, GeolocateControl, ScaleControl, Popup, type Map as MaplibreMapType, type GeoJSONSource, type StyleSpecification } from "@/lib/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import RasterMap from "./RasterMap";
 import { supportsWebGL2 } from "@/lib/map-support";

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { requireAuth } from "@/lib/security/middleware";
+import { requireAuth, resolveCaseProjectId } from "@/lib/security/middleware";
 import { authorize } from "@/lib/security/authorization";
 import { buildCaseSummary } from "@/lib/graph/builder";
 import type { ApiResponse, CaseSummary } from "@/lib/graph/types";
@@ -27,7 +27,14 @@ export async function GET(
     const { env } = getCloudflareContext();
     const db = env.DB;
 
-    const summary = await buildCaseSummary(db, id, auth.user.organization_id);
+    const projectId = await resolveCaseProjectId(db, id, auth.user.organization_id);
+    if (!projectId) {
+      return NextResponse.json(
+        { ok: false, data: null, error: { code: "NOT_FOUND", message: "Case not found" } },
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const summary = await buildCaseSummary(db, projectId, auth.user.organization_id);
 
     if (!summary) {
       return NextResponse.json(

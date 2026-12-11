@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import MiniMap from "./MiniMap";
 
 const constructMap = vi.hoisted(() => vi.fn(() => { throw new Error("WebGL unavailable"); }));
-vi.mock("maplibre-gl", () => ({ Map: constructMap }));
+vi.mock("maplibre-gl", () => ({ Map: constructMap, setWorkerUrl: vi.fn() }));
 vi.mock("./RasterMap", () => ({ default: () => React.createElement("div", { "data-testid": "raster-map" }) }));
 
 it("renders a map without WebGL and can unmount when the user switches menus", async () => {

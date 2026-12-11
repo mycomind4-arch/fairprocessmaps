@@ -126,6 +126,7 @@ export async function POST(req: NextRequest) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {
+    console.error("[admin/bootstrap] failed:", err);
     return NextResponse.json(
       { error: "Bootstrap failed" },
       { status: 500, headers: { "Cache-Control": "no-store" } },

@@ -31,19 +31,6 @@ export async function requireAuth(req: NextRequest): Promise<
   | { ok: true; user: AuthUser }
   | { ok: false; response: NextResponse }
 > {
-  // DEV MODE: Bypass auth for localhost (no auth needed for local development)
-  const host = req.headers.get("host") || "";
-  if (host.includes("localhost") || host.includes("127.0.0.1")) {
-    const devUser: AuthUser = {
-      id: "dev-user-001",
-      email: "dev@fairprocess.local",
-      name: "Developer",
-      organization_id: "fa66e88f-1099-40e0-a2c4-cd9d58baca41", // Match the org that owns 1796 Bird Ave case
-      role: "admin",
-    };
-    return { ok: true, user: devUser };
-  }
-
   const result: AuthResult = await authenticateRequest(req);
   if (!result.ok) {
     return {
@@ -77,6 +64,35 @@ export function requireAuthz(
     };
   }
   return { ok: true };
+}
+
+// ── resolveCaseProjectId: canonical Case ID -> legacy Project ID ──────────────
+// Graph/analysis builders still operate on project-scoped evidence tables.
+// API routes accept canonical case IDs and resolve them through the primary
+// case_projects link before calling those builders. Legacy project IDs remain
+// accepted during the migration.
+export async function resolveCaseProjectId(
+  db: D1Database,
+  caseOrProjectId: string,
+  organizationId: string,
+): Promise<string | null> {
+  const linked = await db.prepare(
+    "SELECT cp.project_id FROM cases c " +
+    "JOIN case_projects cp ON cp.case_id = c.id " +
+    "JOIN projects p ON p.id = cp.project_id AND p.organization_id = c.organization_id " +
+    "WHERE c.organization_id = ? AND (c.id = ? OR p.id = ?) " +
+    "ORDER BY CASE WHEN c.id = ? THEN 0 ELSE 1 END, " +
+    "CASE WHEN cp.role = 'primary' THEN 0 ELSE 1 END LIMIT 1",
+  ).bind(organizationId, caseOrProjectId, caseOrProjectId, caseOrProjectId)
+    .first<{ project_id: string }>();
+
+  if (linked?.project_id) return linked.project_id;
+
+  const legacyProject = await db.prepare(
+    "SELECT id FROM projects WHERE id = ? AND organization_id = ?",
+  ).bind(caseOrProjectId, organizationId).first<{ id: string }>();
+
+  return legacyProject?.id ?? null;
 }
 
 // ── resolveProjectOrg: get organization_id for a project ───────────────────────

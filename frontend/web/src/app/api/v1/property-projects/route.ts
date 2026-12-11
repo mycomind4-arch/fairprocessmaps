@@ -74,34 +74,58 @@ export async function POST(req: NextRequest) {
 
     const { env, ctx } = getCloudflareContext();
     const db = env.DB;
+
+    // Fail with a clear 404/409 before hitting a foreign-key constraint.
+    const propertyRow = await db.prepare("SELECT id FROM properties WHERE id = ?").bind(propertyId).first();
+    if (!propertyRow) {
+      return NextResponse.json({ error: "Property not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+    const organizationRow = await db.prepare("SELECT id FROM organizations WHERE id = ?").bind(user.organization_id).first();
+    if (!organizationRow) {
+      return NextResponse.json({ error: "User organization not found" }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
+
     const projectId = crypto.randomUUID();
     const caseId = crypto.randomUUID();
     const caseProjectId = crypto.randomUUID();
     const now = new Date().toISOString();
 
-    await env.DB.prepare(
-      `INSERT INTO projects (id, property_id, name, case_type, department, organization_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(projectId, propertyId, body.name.trim(), body.case_type, body.department ?? null, user.organization_id)
-      .run();
+    // D1's batch adapter in the local OpenNext runtime can evaluate
+    // dependent FK inserts before their parent rows are visible. Execute
+    // parent rows first, then the link, and compensate on failure so a
+    // partially-created case is never left behind.
+    let insertStage = "project";
+    try {
+      await db.prepare(
+        `INSERT INTO projects (id, property_id, name, case_type, department, organization_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(projectId, propertyId, body.name.trim(), body.case_type, body.department ?? null, user.organization_id)
+        .run();
 
-    // The case-detail page (/api/v1/cases/[id]) reads through `cases` joined
-    // via `case_projects` — it never queries `projects` directly. Without
-    // this, a project created here exists but is invisible to that endpoint
-    // and 404s the moment someone opens it.
-    await env.DB.prepare(
-      `INSERT INTO cases (id, organization_id, name, case_type)
-       VALUES (?, ?, ?, ?)`,
-    )
-      .bind(caseId, user.organization_id, body.name.trim(), body.case_type)
-      .run();
-    await env.DB.prepare(
-      `INSERT INTO case_projects (id, case_id, project_id, role)
-       VALUES (?, ?, ?, 'primary')`,
-    )
-      .bind(caseProjectId, caseId, projectId)
-      .run();
+      insertStage = "case";
+      await db.prepare(
+        `INSERT INTO cases (id, organization_id, name, case_type)
+         VALUES (?, ?, ?, ?)`,
+      )
+        .bind(caseId, user.organization_id, body.name.trim(), body.case_type)
+        .run();
+
+      insertStage = "case_project";
+      await db.prepare(
+        `INSERT INTO case_projects (id, case_id, project_id, role)
+         VALUES (?, ?, ?, 'primary')`,
+      )
+        .bind(caseProjectId, caseId, projectId)
+        .run();
+    } catch (insertError) {
+      // These IDs are freshly generated for this request, so cleanup cannot
+      // remove another user's data.
+      await db.prepare("DELETE FROM case_projects WHERE id = ?").bind(caseProjectId).run().catch(() => {});
+      await db.prepare("DELETE FROM cases WHERE id = ? AND organization_id = ?").bind(caseId, user.organization_id).run().catch(() => {});
+      await db.prepare("DELETE FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, user.organization_id).run().catch(() => {});
+      throw new Error(`Failed to create ${insertStage}: ${insertError instanceof Error ? insertError.message : String(insertError)}`);
+    }
 
     const created = await env.DB.prepare("SELECT * FROM projects WHERE id = ?").bind(projectId).first();
 
