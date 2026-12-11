@@ -1,22 +1,51 @@
 # FairProcessMaps D1 Database
 
-## Migration source of truth
+## Provision a completely new database
 
-`database/d1/migrations/` is the source of truth for Cloudflare D1 schema evolution.
+The historical numbered migration chain is not a clean-from-zero chain: early
+migrations assume tables and columns from a legacy schema snapshot. Running
+Wrangler migrations directly against an empty D1 database fails. The current
+production DDL is therefore kept as a schema-only baseline in fresh-schema.sql.
 
-Deployments must use Wrangler's migration runner:
+From frontend/web, initialize an empty database:
 
-```bash
-wrangler d1 migrations apply fairprocess --remote
-```
+    # Local development (safe default)
+    bash ../../scripts/bootstrap-fresh-d1.sh
 
-Do not apply individual migration files with `wrangler d1 execute`. Wrangler tracks applied migrations and prevents an already-applied migration from being silently re-executed.
+    # A genuinely new remote D1 database, only after verifying it is empty
+    D1_TARGET=--remote CONFIRM_REMOTE_D1_BOOTSTRAP=YES bash ../../scripts/bootstrap-fresh-d1.sh
 
-## `schema.sql`
+The fresh bootstrap:
+- refuses to overwrite any non-empty database;
+- applies only table/index definitions (no user or case records);
+- seeds the Wrangler migration journal with the current migration filenames;
+- copies no production data, credentials, or secrets.
 
-`schema.sql` is retained as a historical/documentation snapshot of the original D1 schema. It is **not** a complete fresh-install schema and must not be used to provision a new production database.
+The script defaults to --local. Remote use requires the explicit confirmation
+variable. Do not run it against the existing production database.
 
-A future foundation pass should generate a complete canonical snapshot from the current migration state. Until then, migrations remain authoritative.
+## Existing production database
+
+The live database already has its migration journal and application data. For
+normal schema changes, add a new numbered SQL migration and apply it with:
+
+    wrangler d1 migrations apply fairprocess --remote
+
+Review the migration and the target database before running it. Never replay
+old migrations or edit a migration that has already been applied.
+
+## Legacy migration-journal repair
+
+bootstrap-d1-migrations.sh is retained for an older database that already has
+the legacy baseline tables but is missing its migration journal. It is not the
+fresh-install path. It supports D1_TARGET=--local or --remote; inspect its
+preconditions before use.
+
+## Maintaining the fresh schema snapshot
+
+Whenever a new migration is applied to production, refresh fresh-schema.sql
+from a schema-only D1 export (no_data=true), review the resulting DDL, and
+commit the snapshot with the migration. Never include exported table contents.
 
 ## Migration rules
 

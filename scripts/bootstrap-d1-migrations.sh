@@ -7,13 +7,19 @@ set -euo pipefail
 
 DB_NAME="${DB_NAME:-fairprocess}"
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-../../database/d1/migrations}"
+D1_TARGET="${D1_TARGET:---remote}"
 
-run_json() { npx wrangler d1 execute "$DB_NAME" --remote --json "$@"; }
-run_sql() { npx wrangler d1 execute "$DB_NAME" --remote --file="$1"; }
+if [[ "$D1_TARGET" != "--remote" && "$D1_TARGET" != "--local" ]]; then
+  echo "ERROR: D1_TARGET must be --remote or --local (got: $D1_TARGET)." >&2
+  exit 2
+fi
+
+run_json() { npx wrangler d1 execute "$DB_NAME" "$D1_TARGET" --json "$@"; }
+run_sql() { npx wrangler d1 execute "$DB_NAME" "$D1_TARGET" --file="$1"; }
 
 run_json --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);" >/dev/null
-TABLE_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> 'd1_migrations';" | jq -r '.[0].results[0].count')"
-MIGRATION_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM d1_migrations;" | jq -r '.[0].results[0].count')"
+TABLE_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> 'd1_migrations';" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["results"][0]["count"])')"
+MIGRATION_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM d1_migrations;" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["results"][0]["count"])')"
 
 if [[ "$TABLE_COUNT" == "0" ]]; then
   echo "Empty D1 detected: loading the historical baseline schema before applying modern migrations."
@@ -29,7 +35,7 @@ EVIDENCE_REPAIR_SQL="$(mktemp)"
 for spec in "case_id|TEXT" "organization_id|TEXT" "response_draft_id|TEXT" "mime_type|TEXT" "file_size|INTEGER" "generated_at|TEXT"; do
   column="${spec%%|*}"
   type="${spec#*|}"
-  exists="$(run_json --command "SELECT COUNT(*) AS count FROM pragma_table_info('evidence') WHERE name = '${column}';" | jq -r '.[0].results[0].count')"
+  exists="$(run_json --command "SELECT COUNT(*) AS count FROM pragma_table_info('evidence') WHERE name = '${column}';" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["results"][0]["count"])')"
   if [[ "$exists" == "0" ]]; then printf "ALTER TABLE evidence ADD COLUMN %s %s;\n" "$column" "$type" >> "$EVIDENCE_REPAIR_SQL"; fi
 done
 if [[ -s "$EVIDENCE_REPAIR_SQL" ]]; then
@@ -43,7 +49,7 @@ if [[ "$MIGRATION_COUNT" != "0" ]]; then
   exit 0
 fi
 
-BASELINE_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM sqlite_schema WHERE type='table' AND name IN ('organizations','cases','evidence','events','event_types');" | jq -r '.[0].results[0].count')"
+BASELINE_COUNT="$(run_json --command "SELECT COUNT(*) AS count FROM sqlite_schema WHERE type='table' AND name IN ('organizations','cases','evidence','events','event_types');" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["results"][0]["count"])')"
 if [[ "$BASELINE_COUNT" != "5" ]]; then
   echo "ERROR: D1 has existing tables but does not match the expected FairProcessMaps baseline."
   echo "Refusing to fabricate migration history. Inspect/export the remote schema before deployment."

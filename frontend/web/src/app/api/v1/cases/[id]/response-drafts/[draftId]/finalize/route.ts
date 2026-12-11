@@ -13,7 +13,7 @@ function errorResponse(code: string, message: string, status: number) {
 async function resolveCase(db: D1Database, id: string, organizationId: string) {
   const direct = await db.prepare("SELECT id FROM cases WHERE id = ? AND organization_id = ? LIMIT 1").bind(id, organizationId).first<{ id: string }>();
   if (direct) return direct.id;
-  const legacy = await db.prepare(`SELECT cp.case_id FROM case_projects cp JOIN projects p ON p.id = cp.project_id WHERE p.id = ? AND cp.organization_id = ? LIMIT 1`).bind(id, organizationId).first<{ case_id: string }>();
+  const legacy = await db.prepare(`SELECT cp.case_id FROM case_projects cp JOIN projects p ON p.id = cp.project_id WHERE p.id = ? AND p.organization_id = ? LIMIT 1`).bind(id, organizationId).first<{ case_id: string }>();
   return legacy?.case_id ?? null;
 }
 
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const now = new Date().toISOString();
     const pdf = renderResponsePdf({ title: String(draft.title ?? "Response"), recipientName: draft.recipient_name as string | null, recipientCompany: draft.recipient_company as string | null, recipientAddress1: draft.recipient_address1 as string | null, recipientAddress2: draft.recipient_address2 as string | null, recipientCity: draft.recipient_city as string | null, recipientState: draft.recipient_state as string | null, recipientPostalCode: draft.recipient_postal_code as string | null, subject: draft.subject as string | null, body: String(draft.body ?? ""), finalizedAt: now });
 
-    const project = await env.DB.prepare(`SELECT cp.project_id FROM case_projects cp JOIN projects p ON p.id = cp.project_id WHERE cp.case_id = ? AND cp.organization_id = ? ORDER BY CASE WHEN cp.role = 'primary' THEN 0 ELSE 1 END LIMIT 1`).bind(caseId, auth.user.organization_id).first<{ project_id: string }>();
+    const project = await env.DB.prepare(`SELECT cp.project_id FROM case_projects cp JOIN projects p ON p.id = cp.project_id WHERE cp.case_id = ? AND p.organization_id = ? ORDER BY CASE WHEN cp.role = 'primary' THEN 0 ELSE 1 END LIMIT 1`).bind(caseId, auth.user.organization_id).first<{ project_id: string }>();
     if (!project) return errorResponse("CONFLICT", "Case has no legacy project anchor for evidence storage", 409);
 
     const evidenceId = crypto.randomUUID();

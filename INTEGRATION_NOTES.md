@@ -418,3 +418,53 @@ npx wrangler d1 execute fairprocess --remote --file=database/d1/migrations/004_t
   verify correct matching, neutral language, confidence ranges,
   deduplication, and no false positives on empty/ambiguous cases.
 - **Total**: 36 API routes, 14 migrations.
+
+## 2026-12-10: End-to-end verification and live schema repair
+
+### Verified locally against an isolated Wrangler Worker + local D1/R2
+
+- Bootstrap and sign-in with a test-only administrator.
+- Resolve a property by APN and confirm idempotent lookup.
+- Create a project and its canonical Case / case_projects relationship.
+- Upload evidence, verify text extraction, list it, and download the original object.
+- Verify evidence upload creates a timeline event.
+- Add notice and fine timeline events; run the Humboldt policy pack.
+- Verify the expected notice_timing and hearing_right findings are returned and persisted.
+- Read the canonical Case detail, summary, timeline, graph, and investigation focus.
+- Create a response draft, finalize it, and download the generated PDF.
+- Create a MailMyPDF communication draft. The test deliberately does not submit physical mail.
+
+### Verification results
+
+- npm test -- --run: 324 tests passed across 26 files.
+- npm run test:e2e:worker: 1 full API workflow passed.
+- PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH with installed Chrome + npm run test:e2e: 2 browser tests passed.
+- npm run cf:build: OpenNext / Cloudflare Worker build passed.
+- git diff --check: passed.
+
+### Production database repair
+
+Production D1 database fairprocess had the migration journal entry for
+025_relationship_provenance_squareup.sql, but its relationships table did
+not contain created_by, created_by_type, confidence, evidence_ids, or
+notes. The Case Graph builder depends on those fields.
+
+Applied the forward-only additive migration
+030_relationship_graph_provenance_repair.sql to production D1. Verified all
+five columns and the migration-journal entry afterward. No existing case,
+project, evidence, or timeline rows were rewritten or deleted.
+
+### Still required before calling the live product fully operational
+
+- The tested application source changes are local and have not been pushed or
+  deployed. Production still runs the previously deployed Worker code.
+- Production Worker bindings currently include BOOTSTRAP_TOKEN, D1, R2,
+  and MAILMYPDF_API_URL; no ANTHROPIC_API_KEY,
+  AI_SETTINGS_ENCRYPTION_KEY, or MAILMYPDF_API_KEY binding is present.
+- Without an Anthropic credential, PDF/image/DOCX AI reading is best-effort
+  and may upload successfully without AI extraction. Plain-text extraction
+  and manual timeline/policy analysis work without that credential.
+- Without MAILMYPDF_API_KEY, physical mailing cannot be submitted. Keep
+  mailing as a user-approved action; tests stop at a draft.
+- Humboldt policy pack remains legal_review_required; generated findings
+  are provisional record-review prompts, not legal conclusions.

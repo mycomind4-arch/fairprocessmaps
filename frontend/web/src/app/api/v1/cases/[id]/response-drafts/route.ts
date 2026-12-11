@@ -18,7 +18,7 @@ async function resolveCase(db: D1Database, id: string, organizationId: string) {
   const legacy = await db.prepare(
     `SELECT cp.case_id FROM case_projects cp
       JOIN projects p ON p.id = cp.project_id
-     WHERE p.id = ? AND cp.organization_id = ? LIMIT 1`,
+     WHERE p.id = ? AND p.organization_id = ? LIMIT 1`,
   ).bind(id, organizationId).first<{ case_id: string }>();
   return legacy?.case_id ?? null;
 }

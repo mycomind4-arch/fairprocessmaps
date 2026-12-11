@@ -61,3 +61,10 @@ data/minio/
 # Lock files (uncomment when generated)
 # uv.lock
 # pnpm-lock.yaml
+
+# Generated MapLibre GL JS worker assets
+frontend/web/public/vendor/maplibre-gl/
+
+# Local Wrangler state
+frontend/web/.wrangler/
+frontend/web/.dev.vars
